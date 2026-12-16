@@ -4,7 +4,7 @@ import type { Oklch, Rgba } from './types';
 export type ColorRole = 'background' | 'foreground' | 'border';
 
 /** A palette endpoint has no opacity of its own. The source color supplies alpha. */
-type ThemePole = Readonly<Omit<Oklch, 'alpha'>>;
+export type ThemePole = Readonly<Omit<Oklch, 'alpha'>>;
 
 /** Resolved theme parameters, not user settings or serialized CSS. */
 export interface ColorTheme {

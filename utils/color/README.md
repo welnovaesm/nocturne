@@ -1,7 +1,7 @@
 # Color engine contract
 
 Import from `utils/color/index.ts`. The parser, conversions, `mapToSrgbGamut`,
-`compositeOver`, `contrastRatio` and engine types are available today.
+`compositeOver`, `contrastRatio`, `createColorTheme`, the presets and engine types are available today.
 The remaining functions below are proposed signatures, not runtime exports. Keep the existing parser and conversion contracts unchanged.
 
 ## Two independent decisions
@@ -26,7 +26,7 @@ function mapToSrgbGamut(target: Readonly<Oklch>): Srgb;
 function compositeOver(top: Readonly<Rgba>, backdrop: OpaqueRgba): OpaqueRgba;
 function contrastRatio(first: OpaqueRgba, second: OpaqueRgba): number;
 
-// theme.ts — step 4.4. Validate resolved parameters once, outside the per-color path.
+// theme.ts — implemented. Validate and freeze a snapshot outside the per-color path.
 function createColorTheme(parameters: ColorTheme): ColorTheme;
 
 // transform.ts — step 4.5. No knowledge of the backdrop or a contrast threshold.
@@ -69,6 +69,25 @@ dependency. Do not import the extension's `utils/theme.ts` or the research lab h
   If the search fails, return the original top color and its actual ratio with `met: false`.
   This reports a missed target, not proof that every possible solution was explored.
   The caller decides whether to keep the pair, revise the background, or skip the override.
+
+### Theme presets
+
+| Export | Background | Foreground |
+| --- | --- | --- |
+| `GRAPHITE_THEME` | `#181818` | `#e6e6e6` |
+| `COOL_REFERENCE_THEME` | `#16181d` | `#e6e8eb` |
+
+Both use `bgCap: 0.48`, `fgFloor: 0.62` and `neutralChroma: 0.02` for comparison.
+These are trial parameters, not a contrast guarantee. Cool Reference has not yet had
+its own calibration sweep. Neither preset changes the extension's static stylesheet.
+
+```ts
+const alternative = createColorTheme({ ...GRAPHITE_THEME, bgCap: 0.56 });
+```
+
+The returned theme and both OKLCH endpoints are frozen copies. Endpoint opacity is
+ignored; the source color owns alpha. Neutral endpoints can have `NaN` hue, so these
+objects are runtime values, not JSON settings. Store a preset name or source colors instead.
 
 ### Example: measure translucent text on a known background
 
