@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COOL_REFERENCE_THEME, GRAPHITE_THEME, transformColor } from '../color';
-import { planDeclarations } from './plan';
+import * as transform from '../color/transform';
+import { createBatchPlanner, planDeclarations } from './plan';
 
 function declarations(values: Record<string, string>, important = '') {
   const names = Object.keys(values);
@@ -11,6 +12,71 @@ function declarations(values: Record<string, string>, important = '') {
     getPropertyPriority: vi.fn((name: string) => name === important ? 'important' : ''),
   };
 }
+
+describe('createBatchPlanner', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('matches direct plans across roles, pass-throughs and skipped declarations', () => {
+    const blocks = [
+      declarations({ color: '#fff', 'background-color': '#fff', 'border-left-color': '#fff' }),
+      declarations({ color: '#000', 'background-color': '#000', 'border-top-color': '#000' }),
+      declarations({ color: 'var(--ink)', 'background-color': 'transparent', '--accent': '#123' }),
+    ];
+    for (const theme of [GRAPHITE_THEME, COOL_REFERENCE_THEME]) {
+      const plan = createBatchPlanner(theme);
+      for (const block of [...blocks, ...blocks]) {
+        expect(plan(block)).toEqual(planDeclarations(block, theme));
+      }
+    }
+  });
+
+  it('reuses RGB across aliases and alpha without sharing mutable plan data', () => {
+    const call = vi.spyOn(transform, 'transformColor');
+    const plan = createBatchPlanner(GRAPHITE_THEME);
+    const first = plan(declarations({ 'background-color': 'white' }))[0]!;
+    const expected = { ...first.transformed, a: 0.38 };
+    first.transformed.r = -1;
+    const second = plan(declarations({ 'background-color': 'rgb(255 255 255 / 38%)' }, 'background-color'))[0]!;
+    expect(second.transformed).toEqual(expected);
+    expect(second.priority).toBe('important');
+    second.transformed.g = -1;
+    expect(plan(declarations({ 'background-color': '#fff' }))[0]!.transformed).toEqual({ ...expected, a: 1 });
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it('never rounds fractional inputs to a byte key', () => {
+    const plan = createBatchPlanner(GRAPHITE_THEME);
+    for (const value of ['rgb(17 39 46)', 'rgb(17.25 39 46)', 'rgb(17 39.5 46)', 'rgb(17 39 46.1)']) {
+      const block = declarations({ color: value });
+      expect(plan(block)).toEqual(planDeclarations(block, GRAPHITE_THEME));
+    }
+  });
+
+  it('binds each batch to its own theme snapshot', () => {
+    const parameters = { ...GRAPHITE_THEME };
+    const graphite = createBatchPlanner(parameters);
+    Object.assign(parameters, COOL_REFERENCE_THEME);
+    const cool = createBatchPlanner(parameters);
+    const block = declarations({ 'background-color': '#fff' });
+    expect(graphite(block)).toEqual(planDeclarations(block, GRAPHITE_THEME));
+    expect(cool(block)).toEqual(planDeclarations(block, COOL_REFERENCE_THEME));
+  });
+
+  it('stops admission at 256 keys, retains early entries, and starts new batches empty', () => {
+    const call = vi.spyOn(transform, 'transformColor');
+    const plan = createBatchPlanner(GRAPHITE_THEME);
+    const block = (n: number) => declarations({ color: `#${n.toString(16).padStart(6, '0')}` });
+    for (let i = 0; i < 256; i++) plan(block(i));
+    plan(block(0));
+    expect(call).toHaveBeenCalledTimes(256);
+    plan(block(256));
+    plan(block(256));
+    plan(block(0));
+    expect(call).toHaveBeenCalledTimes(258);
+    createBatchPlanner(GRAPHITE_THEME)(block(0));
+    expect(call).toHaveBeenCalledTimes(259);
+  });
+});
 
 describe('planDeclarations', () => {
   it('keeps CSSOM order, original values and individual priorities for changed longhands', () => {

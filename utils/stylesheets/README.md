@@ -26,6 +26,12 @@ A role is only a candidate. Before any future override, check the actual longhan
 
 Empty, unsupported, malformed, fully transparent and exact pass-through values produce no change. No backdrop is inferred, so there is no pair correction or quantization. A plan is **not** a standalone override sheet: e.g. appending a transformed `.x { color: #111 }` after a later `.x { color: var(--ink) }` could incorrectly defeat the later rule. Preserve cascade position and priorities when applying changes.
 
+## Optional batch planning
+
+Use `planDeclarations(style, theme)` for isolated blocks. For a synchronous pass over many blocks with repeated literal colors, create one `const plan = createBatchPlanner(theme)` before traversal, then call `plan(rule.style)` for each style rule. Discard the function when the batch ends. A new batch starts empty and snapshots its own theme.
+
+Only the base transformation is cached. The first 256 distinct role + integer RGB keys are retained; later misses compute normally without eviction. Fractional RGB bypasses the cache. The base curve does not depend on alpha, so each result uses the current input's exact opacity. Plans do not share mutable color objects. Parsing, priority reads, cascade decisions, contrast correction and browser objects are not cached. For variable-heavy or mostly unique input, the extra lookup and storage may not pay off.
+
 ## Guarded in-place writer
 
 ```ts
