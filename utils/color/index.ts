@@ -3,6 +3,7 @@ export { mapToSrgbGamut } from './gamut';
 export { transformColor } from './transform';
 export { compositeOver, contrastRatio } from './contrast';
 export { correctContrast } from './correction';
+export { quantizeWithContrast } from './quantization';
 export { COOL_REFERENCE_THEME, GRAPHITE_THEME, createColorTheme } from './theme';
 export {
   ACHROMATIC_EPSILON,

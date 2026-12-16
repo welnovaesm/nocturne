@@ -2,7 +2,7 @@
 
 Import from `utils/color/index.ts`. The parser, conversions, `mapToSrgbGamut`,
 `compositeOver`, `contrastRatio`, `createColorTheme`, `transformColor`, `correctContrast`,
-the presets and engine types are available today.
+`quantizeWithContrast`, the presets and engine types are available today.
 
 ## Two independent decisions
 
@@ -34,6 +34,9 @@ function transformColor(source: Readonly<Rgba>, role: ColorRole, theme: ColorThe
 
 // correction.ts — implemented. Input is already transformed; do not apply the curve twice.
 function correctContrast(top: Readonly<Rgba>, backdrop: OpaqueRgba, minimum: number): ContrastResult;
+
+// quantization.ts — use instead of correctContrast when the output needs integer RGB.
+function quantizeWithContrast(top: Readonly<Rgba>, backdrop: OpaqueRgba, minimum: number): ContrastResult;
 ```
 
 `types.ts` owns the color representations. `engine.types.ts` owns the policy types.
@@ -137,6 +140,19 @@ two candidates, not a global optimum over all possible colors.
 rounded CSS output. For example, correcting `#e0e0e0` on white to 4.5:1 yields grey
 channels near 118.656; rounding them to 119 drops contrast below 4.5:1.
 
+### Integer RGB output
+
+`quantizeWithContrast(top, backdrop, minimum)` runs correction once and remeasures
+nearest-integer RGB. If rounding loses a pass, choose the passing floor/ceil neighbor
+closest to the fractional composite in OKLab (at most eight candidates). Keep exact
+greys neutral. The white-card example becomes `#767676` at about 4.542:1. If the
+minimum is unreachable, return the rounded input with `met: false`. The reported
+ratio always describes the returned color at the original alpha.
+
+Use the final backdrop, including any rounding of lower layers. This is not a CSS
+formatter: changing alpha, e.g. by encoding it as an 8-bit hex channel, or changing
+the backdrop requires a new check.
+
 ### Example: text over a translucent card
 
 ```ts
@@ -165,3 +181,4 @@ resting state also require separate comparisons. No single-color API promises th
 | 4.6 | A 4.49 ratio misses 4.5. Even white at 38% opacity over `#202020` misses 4.5. Return an honest failure without changing opacity. |
 | 4.7 | Recheck the benchmark's `#e0e0e0` text on white cards (about 1.32:1), not just on the dark page. Check gradients and interaction states separately. |
 | 4.8 | Measure before caching. A bounded base cache must distinguish roles and themes; pair correction also depends on alpha, backdrop and target. |
+| 4.9 | Integer RGB preserves fractional contrast passes at fixed alpha and backdrop, including the white-card regression. |
