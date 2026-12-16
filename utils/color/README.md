@@ -1,6 +1,7 @@
 # Color engine contract
 
-Import from `utils/color/index.ts`. The parser, conversions, `mapToSrgbGamut` and engine types are available today.
+Import from `utils/color/index.ts`. The parser, conversions, `mapToSrgbGamut`,
+`compositeOver`, `contrastRatio` and engine types are available today.
 The remaining functions below are proposed signatures, not runtime exports. Keep the existing parser and conversion contracts unchanged.
 
 ## Two independent decisions
@@ -21,7 +22,7 @@ select a theme, mutate inputs, write styles, or maintain a global cache.
 // gamut.ts — implemented. CSS Color 4 binary search with local MINDE.
 function mapToSrgbGamut(target: Readonly<Oklch>): Srgb;
 
-// contrast.ts — step 4.3. Resolve one layer at a time, bottom to top.
+// contrast.ts — implemented. Resolve one layer at a time, bottom to top.
 function compositeOver(top: Readonly<Rgba>, backdrop: OpaqueRgba): OpaqueRgba;
 function contrastRatio(first: OpaqueRgba, second: OpaqueRgba): number;
 
@@ -68,6 +69,17 @@ dependency. Do not import the extension's `utils/theme.ts` or the research lab h
   If the search fails, return the original top color and its actual ratio with `met: false`.
   This reports a missed target, not proof that every possible solution was explored.
   The caller decides whether to keep the pair, revise the background, or skip the override.
+
+### Example: measure translucent text on a known background
+
+```ts
+const page: OpaqueRgba = { r: 32, g: 32, b: 32, a: 1 };
+const text = { r: 255, g: 255, b: 255, a: 0.38 };
+const visible = compositeOver(text, page);
+const ratio = contrastRatio(visible, page); // ≈ 3.52:1, below 4.5:1
+```
+
+Compare the unrounded ratio against the threshold. Round only for display.
 
 ### Example: text over a translucent card (planned API)
 

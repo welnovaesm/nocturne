@@ -1,5 +1,6 @@
 export { parseColor } from './parse';
 export { mapToSrgbGamut } from './gamut';
+export { compositeOver, contrastRatio } from './contrast';
 export {
   ACHROMATIC_EPSILON,
   isInSrgbGamut,
