@@ -1,3 +1,5 @@
+import { classifyProperty } from './classify';
+
 export type RuleVisitor = (rule: CSSRule, depth: number) => void;
 
 /** Walk in source order, visiting a group or import before its children. */
@@ -47,14 +49,27 @@ export function inspectStylesheet(sheet: CSSStyleSheet) {
   let supports = 0;
   let imports = 0;
   let total = 0;
+  const declarations = { total: 0, foreground: 0, background: 0, border: 0, custom: 0 };
   const access = traverseStylesheet(sheet, rule => {
     total++;
     switch (rule.type) {
-      case CSSRule.STYLE_RULE: styles++; break;
+      case CSSRule.STYLE_RULE: {
+        styles++;
+        const { style } = rule as CSSStyleRule;
+        const count = style.length;
+        declarations.total += count;
+        for (let i = 0; i < count; i++) {
+          const name = style.item(i);
+          const role = classifyProperty(name);
+          if (role) declarations[role]++;
+          else if (name.startsWith('--')) declarations.custom++;
+        }
+        break;
+      }
       case CSSRule.MEDIA_RULE: media++; break;
       case CSSRule.SUPPORTS_RULE: supports++; break;
       case CSSRule.IMPORT_RULE: imports++; break;
     }
   });
-  return { ...access, total, styles, media, supports, imports };
+  return { ...access, total, styles, media, supports, imports, declarations };
 }

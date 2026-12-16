@@ -6,7 +6,7 @@ function sheet(...rules: object[]) {
   return { cssRules: rules } as unknown as CSSStyleSheet;
 }
 
-const style = { type: CSSRule.STYLE_RULE };
+const style = { type: CSSRule.STYLE_RULE, style: { length: 0 } };
 const imported = (styleSheet: CSSStyleSheet | null) => ({ type: CSSRule.IMPORT_RULE, styleSheet });
 const blocked = Object.defineProperty(sheet(), 'cssRules', {
   get() { throw new DOMException('Blocked', 'SecurityError'); },
@@ -25,6 +25,20 @@ describe('stylesheet traversal', () => {
       [link, 0], [media, 1], [nested, 2], [style, 3], [supports, 0], [style, 1], [style, 0],
     ]);
     expect(inspectStylesheet(root)).toMatchObject({ total: 7, styles: 4, imports: 1, media: 1, supports: 1 });
+  });
+
+  it('counts property names across imports and nesting without reading values', () => {
+    const rule = (...names: string[]) => ({
+      type: CSSRule.STYLE_RULE,
+      style: { length: names.length, item: (i: number) => names[i] },
+    });
+    const root = sheet(
+      imported(sheet(rule('background-color', 'color', 'padding'))),
+      { ...rule('color', '--Accent'), cssRules: [rule('border-inline-end-color', 'fill')] },
+    );
+    expect(inspectStylesheet(root).declarations).toEqual({
+      total: 7, foreground: 2, background: 1, border: 1, custom: 1,
+    });
   });
 
   it('distinguishes an inaccessible sheet from a readable empty one', () => {
