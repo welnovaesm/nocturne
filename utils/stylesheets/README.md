@@ -1,4 +1,4 @@
-# Read-only stylesheet inventory
+# Stylesheet inventory and transformation
 
 `observeStylesheets(document, report, excludedId)` reports document-order snapshots of ordinary style and stylesheet link owners. Call the returned cleanup function on invalidation. The content script enables diagnostics only in development. `pending` means there is no sheet object yet; `failed` requires an observed link error. Neither readability nor a nonempty rule list guarantees that a sheet applies.
 
@@ -24,4 +24,19 @@ A role is only a candidate. Before any future override, check the actual longhan
 
 `planDeclarations(rule.style, theme)` returns changed longhands in CSSOM enumeration order. It reads values only for known roles and priority only for changes. Each entry retains the CSSOM value, priority (`''` or `'important'`), role, parsed original and full-precision transformed RGBA. The caller supplies the theme and retains the rule, selector and surrounding conditions. The planner neither writes styles nor resolves the cascade.
 
-Empty, unsupported, malformed, fully transparent and exact pass-through values produce no change. No backdrop is inferred, so there is no pair correction or quantization. A plan is **not** a standalone override sheet: e.g. appending a transformed `.x { color: #111 }` after a later `.x { color: var(--ink) }` could incorrectly defeat the later rule. Preserve cascade position and priorities when designing a writer.
+Empty, unsupported, malformed, fully transparent and exact pass-through values produce no change. No backdrop is inferred, so there is no pair correction or quantization. A plan is **not** a standalone override sheet: e.g. appending a transformed `.x { color: #111 }` after a later `.x { color: var(--ink) }` could incorrectly defeat the later rule. Preserve cascade position and priorities when applying changes.
+
+## Guarded in-place writer
+
+```ts
+const writer = createDeclarationWriter();
+const applied = writer.apply(rule.style, planDeclarations(rule.style, theme));
+// On disable or invalidation (register cleanup before applying):
+const cleanup = writer.restore();
+```
+
+Use one writer per activation across ordinary readable style rules. Pass only plans for the same block. The writer temporarily changes page-visible CSSOM, not the source text or rule list. It sends fractional RGBA and the original priority to `setProperty`, then records the browser's actual serialization. `apply` counts applied, skipped (already owned, unsafe border or no observable change), stale (detached or changed value/priority) and failed operations. Restore before replanning for a different palette.
+
+`restore` checks declaration identity, value and priority, never a rule index or whole `cssText`. It releases restored and conflicting records. A DOMException or unsuccessful restoration is counted as failed; retain the writer to retry failed cleanup. These edits are per-property, not atomic. Drop the writer when its session ends: it holds strong references for undo. No automatic content-script activation is installed.
+
+Firefox can reorder physical and logical borders when setting a longhand. Skip border changes in mixed blocks, even if the current writing direction would make them safe. If the page introduces that ambiguity during activation, cleanup reports a conflict instead of reordering the page's border; a transformed value can remain. A page write identical to our stored value and priority is indistinguishable from an untouched declaration. Detached rules and page-owned changes are not overwritten.
