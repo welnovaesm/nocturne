@@ -1,8 +1,8 @@
 # Color engine contract
 
 Import from `utils/color/index.ts`. The parser, conversions, `mapToSrgbGamut`,
-`compositeOver`, `contrastRatio`, `createColorTheme`, `transformColor`, the presets and engine types
-are available today. `correctContrast` is a proposed signature, not a runtime export.
+`compositeOver`, `contrastRatio`, `createColorTheme`, `transformColor`, `correctContrast`,
+the presets and engine types are available today.
 
 ## Two independent decisions
 
@@ -16,7 +16,7 @@ The caller resolves CSS properties, cascade, inheritance and layers. The engine 
 numbers, not selectors, CSS declarations or DOM nodes. It does not read browser state,
 select a theme, mutate inputs, write styles, or maintain a global cache.
 
-## Module boundaries and planned signatures
+## Module boundaries and signatures
 
 ```ts
 // gamut.ts — implemented. CSS Color 4 binary search with local MINDE.
@@ -32,7 +32,7 @@ function createColorTheme(parameters: ColorTheme): ColorTheme;
 // transform.ts — implemented. No knowledge of the backdrop or a contrast threshold.
 function transformColor(source: Readonly<Rgba>, role: ColorRole, theme: ColorTheme): Rgba;
 
-// correction.ts — step 4.6. Input is already transformed; do not apply the curve twice.
+// correction.ts — implemented. Input is already transformed; do not apply the curve twice.
 function correctContrast(top: Readonly<Rgba>, backdrop: OpaqueRgba, minimum: number): ContrastResult;
 ```
 
@@ -65,10 +65,11 @@ dependency. Do not import the extension's `utils/theme.ts` or the research lab h
   model. Compute WCAG contrast from **linearized** relative luminances, without rounding
   the ratio. A minimum must be finite and in [1, 21]; reject invalid targets with
   `RangeError`. Low-level math assumes well-formed color inputs, like `convert.ts`.
-- `correctContrast` leaves a passing input unchanged. Otherwise search at fixed alpha.
-  If the search fails, return the original top color and its actual ratio with `met: false`.
-  This reports a missed target, not proof that every possible solution was explored.
-  The caller decides whether to keep the pair, revise the background, or skip the override.
+- `correctContrast` leaves a passing input unchanged. If neither black nor white passes
+  at the input alpha, return the original top color and its actual ratio with `met: false`.
+  These endpoints bound the visible luminance for ordinary source-over on a fixed opaque
+  backdrop. The caller decides whether to keep the pair, revise the background, or skip
+  the override. The function never changes opacity or the backdrop.
 
 ### Theme presets
 
@@ -123,7 +124,20 @@ const ratio = contrastRatio(visible, page); // ≈ 3.52:1, below 4.5:1
 
 Compare the unrounded ratio against the threshold. Round only for display.
 
-### Example: text over a translucent card (planned API)
+### Correct a pair
+
+For each passing endpoint, bisect OKLCH lightness 16 times between the failing input
+and that endpoint. Keep the input hue and chroma as targets, gamut-map every trial,
+then measure its actual composite. Always keep a known passing candidate rather than
+returning an unchecked midpoint. If both directions pass, prefer the smaller OKLab
+distance from the original **visible** color (darker on an exact tie). This compares
+two candidates, not a global optimum over all possible colors.
+
+`result.color` is the uncomposited top color, not the visible composite. Recheck any
+rounded CSS output. For example, correcting `#e0e0e0` on white to 4.5:1 yields grey
+channels near 118.656; rounding them to 119 drops contrast below 4.5:1.
+
+### Example: text over a translucent card
 
 ```ts
 // page is the known opaque page color after theming. card and text are parsed Rgba.
@@ -140,7 +154,7 @@ pole is the visible surface. A gradient, image, or overlay covering both text an
 cannot generally be represented by one pair. Text emphasis across siblings and hover vs
 resting state also require separate comparisons. No single-color API promises those checks.
 
-## Acceptance cases for subsequent steps
+## Acceptance cases
 
 | Step | Regression or invariant |
 | --- | --- |
