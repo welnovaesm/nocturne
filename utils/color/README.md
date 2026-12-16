@@ -1,8 +1,8 @@
 # Color engine contract
 
 Import from `utils/color/index.ts`. The parser, conversions, `mapToSrgbGamut`,
-`compositeOver`, `contrastRatio`, `createColorTheme`, the presets and engine types are available today.
-The remaining functions below are proposed signatures, not runtime exports. Keep the existing parser and conversion contracts unchanged.
+`compositeOver`, `contrastRatio`, `createColorTheme`, `transformColor`, the presets and engine types
+are available today. `correctContrast` is a proposed signature, not a runtime export.
 
 ## Two independent decisions
 
@@ -29,7 +29,7 @@ function contrastRatio(first: OpaqueRgba, second: OpaqueRgba): number;
 // theme.ts — implemented. Validate and freeze a snapshot outside the per-color path.
 function createColorTheme(parameters: ColorTheme): ColorTheme;
 
-// transform.ts — step 4.5. No knowledge of the backdrop or a contrast threshold.
+// transform.ts — implemented. No knowledge of the backdrop or a contrast threshold.
 function transformColor(source: Readonly<Rgba>, role: ColorRole, theme: ColorTheme): Rgba;
 
 // correction.ts — step 4.6. Input is already transformed; do not apply the curve twice.
@@ -88,6 +88,29 @@ const alternative = createColorTheme({ ...GRAPHITE_THEME, bgCap: 0.56 });
 The returned theme and both OKLCH endpoints are frozen copies. Endpoint opacity is
 ignored; the source color owns alpha. Neutral endpoints can have `NaN` hue, so these
 objects are runtime values, not JSON settings. Store a preset name or source colors instead.
+
+### Transform a single declaration
+
+```ts
+const parsed = parseColor('#f8f9fa');
+if (parsed.ok) {
+  const surface = transformColor(parsed.color, 'background', COOL_REFERENCE_THEME);
+  // Fractional Rgba; approximately #181a1f when rounded to 8 bits.
+}
+```
+
+- Backgrounds at or below `bgCap` and foregrounds at or above `fgFloor` pass through
+  unchanged. Outside these ranges, linearly map OKLab lightness from the threshold
+  toward the corresponding pole (white → background, black → foreground).
+- Borders use a descending ramp between the OKLab lightnesses of 50% and 20%
+  encoded sRGB grey. Use the original declaration, never the previous output.
+- For near-neutrals, blend the OKLab `a`/`b` axes toward the theme tint. Unlike the
+  lab prototype, the blend fades to zero at the lightness pass-through boundary.
+  Border tint transitions from the foreground pole to the background pole.
+  Colors at or above `neutralChroma` retain their chroma and hue before gamut mapping.
+- The base curve cannot tell muted grey text on white from light text on a dark surface.
+  It can reverse emphasis. Retain original colors for any later hierarchy-aware policy;
+  correcting a single pair to a minimum ratio alone cannot reconstruct that ordering.
 
 ### Example: measure translucent text on a known background
 

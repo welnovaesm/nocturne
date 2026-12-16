@@ -1,5 +1,6 @@
 export { parseColor } from './parse';
 export { mapToSrgbGamut } from './gamut';
+export { transformColor } from './transform';
 export { compositeOver, contrastRatio } from './contrast';
 export { COOL_REFERENCE_THEME, GRAPHITE_THEME, createColorTheme } from './theme';
 export {
