@@ -13,6 +13,7 @@ export {
   srgbToOklch,
   srgbToRgba,
 } from './convert';
+export type { ColorRole, ColorTheme, ContrastResult, OpaqueRgba } from './engine.types';
 export type {
   LinearRgb,
   Oklab,

@@ -1,0 +1,98 @@
+# Color engine contract
+
+Import from `utils/color/index.ts`. The parser, conversions and engine **types** exist today.
+The functions below are proposed signatures, not runtime exports. Add each function with its
+implementation and tests. Keep the existing parser and conversion contracts unchanged.
+
+## Two independent decisions
+
+1. **Transform one color** using its CSS role and a resolved theme. This works even when
+   only a stylesheet declaration is available. It cannot guarantee contrast.
+2. **Check a pair** when the actual backdrop is known. Correct the top color if needed,
+   leaving the backdrop fixed. The same transformed text may need different corrections
+   over a card and over the page. Never cache these results by text color alone.
+
+The caller resolves CSS properties, cascade, inheritance and layers. The engine takes
+numbers, not selectors, CSS declarations or DOM nodes. It does not read browser state,
+select a theme, mutate inputs, write styles, or maintain a global cache.
+
+## Module boundaries and planned signatures
+
+```ts
+// gamut.ts — step 4.2. Convert an OKLCH target to displayable, encoded sRGB.
+function mapToSrgbGamut(target: Readonly<Oklch>): Srgb;
+
+// contrast.ts — step 4.3. Resolve one layer at a time, bottom to top.
+function compositeOver(top: Readonly<Rgba>, backdrop: OpaqueRgba): OpaqueRgba;
+function contrastRatio(first: OpaqueRgba, second: OpaqueRgba): number;
+
+// theme.ts — step 4.4. Validate resolved parameters once, outside the per-color path.
+function createColorTheme(parameters: ColorTheme): ColorTheme;
+
+// transform.ts — step 4.5. No knowledge of the backdrop or a contrast threshold.
+function transformColor(source: Readonly<Rgba>, role: ColorRole, theme: ColorTheme): Rgba;
+
+// correction.ts — step 4.6. Input is already transformed; do not apply the curve twice.
+function correctContrast(top: Readonly<Rgba>, backdrop: OpaqueRgba, minimum: number): ContrastResult;
+```
+
+`types.ts` owns the color representations. `engine.types.ts` owns the policy types.
+Use direct imports between modules; `index.ts` is the public entry point, not an internal
+dependency. Do not import the extension's `utils/theme.ts` or the research lab here.
+
+### Representation and failure rules
+
+- `parseColor` returns a discriminated result. For either `invalid` or `unsupported`,
+  leave the original declaration alone. Do not substitute black or transparent.
+- `Rgba` stores fractional encoded sRGB channels in [0, 255] and `a` in [0, 1].
+  `Srgb` uses [0, 1] and `alpha`. Conversion may produce out-of-gamut values;
+  `oklchToSrgb` must remain lossless with respect to range, not silently clip.
+- Gamut mapping accepts OKLCH with finite lightness, nonnegative finite chroma,
+  hue in [0, 360) or `NaN` for powerless hue, and valid alpha. Handle lightness
+  at or beyond the endpoints as black/white. Preserve in-gamut colors to conversion
+  precision. For out-of-gamut targets reduce chroma before final numerical clipping.
+  Return finite channels in [0, 1] and the exact input alpha.
+- Validate theme parameters at creation: `0 <= background.l <= bgCap < fgFloor <=
+  foreground.l <= 1`, valid chroma and hue, positive finite `neutralChroma`. Reject
+  invalid configuration with `RangeError`. Snapshot both poles so later changes to
+  caller-owned objects cannot alter a resolved theme. No hard-coded palette in the math.
+- Base transformation uses the source RGB, role and theme only. Preserve `a` exactly,
+  including zero. Do not round intermediate channels. The CSS writer owns final
+  serialization; check contrast again on serialized values in integration tests.
+- Compose straight-alpha colors in encoded sRGB for the lab's ordinary CSS source-over
+  model. Compute WCAG contrast from **linearized** relative luminances, without rounding
+  the ratio. A minimum must be finite and in [1, 21]; reject invalid targets with
+  `RangeError`. Low-level math assumes well-formed color inputs, like `convert.ts`.
+- `correctContrast` leaves a passing input unchanged. Otherwise search at fixed alpha.
+  If the search fails, return the original top color and its actual ratio with `met: false`.
+  This reports a missed target, not proof that every possible solution was explored.
+  The caller decides whether to keep the pair, revise the background, or skip the override.
+
+### Example: text over a translucent card (planned API)
+
+```ts
+// page is the known opaque page color after theming. card and text are parsed Rgba.
+const surface = compositeOver(transformColor(card, 'background', theme), page);
+const label = transformColor(text, 'foreground', theme);
+const result = correctContrast(label, surface, 4.5);
+if (!result.met) {
+  // Reconsider the pair before committing the override. Never silently raise alpha.
+}
+```
+
+If the backdrop is unknown, skip the pair check. Do not assume the theme's background
+pole is the visible surface. A gradient, image, or overlay covering both text and background
+cannot generally be represented by one pair. Text emphasis across siblings and hover vs
+resting state also require separate comparisons. No single-color API promises those checks.
+
+## Acceptance cases for subsequent steps
+
+| Step | Regression or invariant |
+| --- | --- |
+| 4.2 | In-gamut round trips, saturated targets, powerless hue, black/white endpoints, exact alpha and bounded output. |
+| 4.3 | Black/white = 21:1, identical colors = 1:1, transparent top returns backdrop, opaque top replaces it. |
+| 4.4 | Reject inverted poles and non-finite thresholds. Compare Graphite and Cool Reference without embedding either in conversion code. |
+| 4.5 | Deterministic, no mutation, alpha-independent RGB, role-specific targets. Keep yellow warning identity under visual review. |
+| 4.6 | A 4.49 ratio misses 4.5. Even white at 38% opacity over `#202020` misses 4.5. Return an honest failure without changing opacity. |
+| 4.7 | Recheck the benchmark's `#e0e0e0` text on white cards (about 1.32:1), not just on the dark page. Check gradients and interaction states separately. |
+| 4.8 | Measure before caching. A bounded base cache must distinguish roles and themes; pair correction also depends on alpha, backdrop and target. |
