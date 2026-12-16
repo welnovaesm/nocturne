@@ -1,4 +1,5 @@
 export { parseColor } from './parse';
+export { mapToSrgbGamut } from './gamut';
 export {
   ACHROMATIC_EPSILON,
   isInSrgbGamut,

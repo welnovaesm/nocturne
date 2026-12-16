@@ -1,8 +1,7 @@
 # Color engine contract
 
-Import from `utils/color/index.ts`. The parser, conversions and engine **types** exist today.
-The functions below are proposed signatures, not runtime exports. Add each function with its
-implementation and tests. Keep the existing parser and conversion contracts unchanged.
+Import from `utils/color/index.ts`. The parser, conversions, `mapToSrgbGamut` and engine types are available today.
+The remaining functions below are proposed signatures, not runtime exports. Keep the existing parser and conversion contracts unchanged.
 
 ## Two independent decisions
 
@@ -19,7 +18,7 @@ select a theme, mutate inputs, write styles, or maintain a global cache.
 ## Module boundaries and planned signatures
 
 ```ts
-// gamut.ts — step 4.2. Convert an OKLCH target to displayable, encoded sRGB.
+// gamut.ts — implemented. CSS Color 4 binary search with local MINDE.
 function mapToSrgbGamut(target: Readonly<Oklch>): Srgb;
 
 // contrast.ts — step 4.3. Resolve one layer at a time, bottom to top.
@@ -50,7 +49,9 @@ dependency. Do not import the extension's `utils/theme.ts` or the research lab h
 - Gamut mapping accepts OKLCH with finite lightness, nonnegative finite chroma,
   hue in [0, 360) or `NaN` for powerless hue, and valid alpha. Handle lightness
   at or beyond the endpoints as black/white. Preserve in-gamut colors to conversion
-  precision. For out-of-gamut targets reduce chroma before final numerical clipping.
+  precision. For out-of-gamut targets, accept clipping if its OKLab error is below
+  0.02; otherwise search lower chroma at fixed lightness and hue using the
+  [CSS Color 4 local MINDE algorithm](https://www.w3.org/TR/css-color-4/#pseudo-binsearch).
   Return finite channels in [0, 1] and the exact input alpha.
 - Validate theme parameters at creation: `0 <= background.l <= bgCap < fgFloor <=
   foreground.l <= 1`, valid chroma and hue, positive finite `neutralChroma`. Reject
