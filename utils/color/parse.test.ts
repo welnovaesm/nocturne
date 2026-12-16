@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NAMED_COLORS } from './named';
 import { parseColor } from './parse';
 
 const color = (input: string) => {
@@ -10,6 +11,33 @@ const failure = (input: string) => {
   const result = parseColor(input);
   return result.ok ? 'ok' : result.reason;
 };
+
+describe('CSS color keywords', () => {
+  it.each([
+    ['  WhItE\n', '#ffffff'],
+    ['BLACK', '#000000'],
+    ['red', '#ff0000'],
+    ['green', '#008000'],
+    ['lime', '#00ff00'],
+    ['AliceBlue', '#f0f8ff'],
+    ['RebeccaPurple', '#663399'],
+    ['LightGoldenRodYellow', '#fafad2'],
+    ['TrAnSpArEnT', '#00000000'],
+  ])('parses %s as %s', (name, hex) => expect(color(name)).toEqual(color(hex)));
+
+  it('recognizes all 148 names and their nine aliases', () => {
+    const names = Object.keys(NAMED_COLORS);
+    expect(names).toHaveLength(148);
+    const colors = names.map(name => color(name.toUpperCase()));
+    expect(colors.every(c => c.a === 1)).toBe(true);
+    expect(new Set(colors.map(c => `${c.r},${c.g},${c.b}`)).size).toBe(139);
+    for (const name of names.filter(name => name.includes('grey'))) {
+      expect(color(name)).toEqual(color(name.replace('grey', 'gray')));
+    }
+    expect(color('cyan')).toEqual(color('aqua'));
+    expect(color('magenta')).toEqual(color('fuchsia'));
+  });
+});
 
 describe('hex', () => {
   it('parses #rgb', () => {
@@ -111,12 +139,15 @@ describe('channel limits', () => {
 
 describe('unsupported and invalid input', () => {
   it.each([
-    'red',
-    'fff', // bare identifiers cannot be validated without a named-color table
+    'fff',
     'notacolor',
     'rgb',
-    'transparent',
     'currentcolor',
+    'CanvasText',
+    'ButtonFace',
+    'inherit',
+    'constructor',
+    '__proto__',
     'hsl(0 100% 50%)',
     'oklch(0.5 0.1 200)',
     'color(srgb 1 0 0)',

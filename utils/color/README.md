@@ -45,8 +45,10 @@ dependency. Do not import the extension's `utils/theme.ts` or the research lab h
 
 ### Representation and failure rules
 
-- `parseColor` returns a discriminated result. For either `invalid` or `unsupported`,
-  leave the original declaration alone. Do not substitute black or transparent.
+- `parseColor` accepts hex, supported `rgb()`/`rgba()` forms, the 148 CSS named
+  colors (ASCII case-insensitive) and `transparent` (transparent black). It does
+  not resolve `currentColor`, system colors or variables. For either `invalid` or
+  `unsupported`, leave the declaration alone; do not substitute black or transparent.
 - `Rgba` stores fractional encoded sRGB channels in [0, 255] and `a` in [0, 1].
   `Srgb` uses [0, 1] and `alpha`. Conversion may produce out-of-gamut values;
   `oklchToSrgb` must remain lossless with respect to range, not silently clip.

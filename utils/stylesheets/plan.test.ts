@@ -39,9 +39,22 @@ describe('planDeclarations', () => {
     expect(style.getPropertyPriority).not.toHaveBeenCalled();
   });
 
+  it('plans the same article background and text for white and #fff', () => {
+    for (const theme of [GRAPHITE_THEME, COOL_REFERENCE_THEME]) {
+      const article = (background: string) => planDeclarations(
+        declarations({ 'background-color': background, color: '#22201f' }), theme,
+      );
+      const named = article('white');
+      const hex = article('#fff');
+      expect(named.map(change => change.property)).toEqual(['background-color', 'color']);
+      expect(named[0]).toEqual({ ...hex[0], value: 'white' });
+      expect(named[1]).toEqual(hex[1]);
+    }
+  });
+
   it('preserves unresolved, unsupported, malformed and CSS-wide values', () => {
     for (const value of ['', 'var(--surface, #fff)', 'currentColor', 'inherit', 'unset', 'initial',
-      'revert', 'revert-layer', 'white', '#ggg', 'rgb(var(--rgb))', 'color-mix(in srgb, red, blue)']) {
+      'revert', 'revert-layer', 'Canvas', '#ggg', 'rgb(var(--rgb))', 'color-mix(in srgb, red, blue)']) {
       const style = declarations({ 'background-color': value });
       expect(planDeclarations(style, GRAPHITE_THEME), value).toEqual([]);
     }

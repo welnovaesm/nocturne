@@ -1,3 +1,4 @@
+import { NAMED_COLORS } from './named.ts';
 import type { ParseResult } from './types';
 
 const INVALID: ParseResult = { ok: false, reason: 'invalid' };
@@ -21,8 +22,9 @@ const isIdentChar = (c: string) =>
 /**
  * Parses a CSS color string.
  *
- * Supported: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, and `rgb()`/`rgba()` in both
- * the legacy (comma) and modern (space, `/ alpha`) syntaxes, with numbers or
+ * Supported: CSS named colors, `transparent`, `#rgb`, `#rgba`, `#rrggbb`,
+ * `#rrggbbaa`, and `rgb()`/`rgba()` in both the legacy (comma) and modern
+ * (space, `/ alpha`) syntaxes, with numbers or
  * percentages, and the `none` keyword in the modern syntax.
  *
  * Out-of-range channel and alpha values are clamped, as CSS specifies. Fractional
@@ -30,7 +32,7 @@ const isIdentChar = (c: string) =>
  *
  * Failures are reported, never thrown:
  * - `unsupported`: the input cannot be interpreted with the subset implemented so far
- *   (named colors, hsl(), oklch(), `currentcolor`, `transparent`, `var()`, `calc()`,
+ *   (system colors, hsl(), oklch(), `currentcolor`, `var()`, `calc()`,
  *   relative colors...). It does NOT mean the input is valid CSS: bare identifiers and
  *   the arguments of unsupported functions are not validated, so `notacolor` and
  *   `hsl(garbage)` are `unsupported` too.
@@ -91,9 +93,10 @@ function parseFunctionOrKeyword(s: string): ParseResult {
   if (name.length === 0 || isDigit(name.charAt(0))) return INVALID;
 
   if (i === s.length) {
-    // A bare identifier: named colors, `transparent`, `currentcolor`, ... Without a
-    // named-color table, unknown names cannot be told apart from valid ones.
-    return UNSUPPORTED;
+    if (name === 'transparent') return ok(0, 0, 0, 0);
+    if (!Object.hasOwn(NAMED_COLORS, name)) return UNSUPPORTED;
+    const rgb = NAMED_COLORS[name]!;
+    return ok(rgb >>> 16, (rgb >>> 8) & 255, rgb & 255, 1);
   }
   if (s.charAt(i) !== '(') return INVALID;
   if (s.charAt(s.length - 1) !== ')') return INVALID;

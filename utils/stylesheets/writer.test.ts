@@ -63,7 +63,8 @@ describe('declaration writer', () => {
     const writer = createDeclarationWriter();
     const style = block('color: #000; border-left-color: #fff; border-inline-start-color: gold');
     const before = style.cssText;
-    expect(writer.apply(style, plan(style))).toMatchObject({ applied: 1, skipped: 1 });
+    // Both white and gold are transformable, but neither border is safe to write.
+    expect(writer.apply(style, plan(style))).toMatchObject({ applied: 1, skipped: 2 });
     expect(writer.restore().restored).toBe(1);
     expect(style.cssText).toBe(before);
   });
