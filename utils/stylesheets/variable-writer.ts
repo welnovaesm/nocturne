@@ -29,10 +29,42 @@ function matches(style: CSSStyleDeclaration, name: string, value: string, priori
   return style.getPropertyValue(name) === value && style.getPropertyPriority(name) === priority;
 }
 
-function current({ style, property, value, priority, target, role }: Change) {
+function currentSource({ style, property, value, priority, target, role }: Change) {
   if (detached(style) || !matches(style, property, value, priority)) return false;
-  if (target !== property) return !present(style, target);
-  return role !== 'border' || !hasMixedBorders(style);
+  return target !== property || role !== 'border' || !hasMixedBorders(style);
+}
+
+function preflight(changes: readonly Change[]) {
+  // Group only planned names, not every property in potentially large blocks.
+  const targets = new Map<CSSStyleDeclaration, Set<string>>();
+  for (const change of changes) {
+    if (!currentSource(change)) return false;
+    const { style, property, target } = change;
+    if (target === property) continue;
+    if (style.length === 1) {
+      if (style.item(0) === target) return false;
+      continue;
+    }
+    let names = targets.get(style);
+    if (!names) {
+      names = new Set();
+      targets.set(style, names);
+    }
+    names.add(target);
+  }
+  for (const [style, names] of targets) {
+    const count = style.length;
+    for (let i = 0; i < count; i++) {
+      if (names.has(style.item(i))) return false;
+    }
+  }
+  return true;
+}
+
+function current(change: Change) {
+  // Never reuse preflight membership across writes, even if length is unchanged.
+  const { style, property, target } = change;
+  return currentSource(change) && (target === property || !present(style, target));
 }
 
 /** One writer per cascade scope. Apply only complete, fresh planVariables results. */
@@ -88,7 +120,7 @@ export function createVariableWriter() {
 
     try {
       const changes = [...plan.definitions, ...plan.consumers];
-      if (!changes.every(current)) return result('stale');
+      if (!preflight(changes)) return result('stale');
       for (const change of changes) {
         if (!current(change)) return result('stale', true);
         const { style, target, property, replacement, priority } = change;

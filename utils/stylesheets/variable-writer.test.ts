@@ -70,6 +70,42 @@ describe('createVariableWriter', () => {
     expect(snapshot()).toEqual(edited);
   });
 
+  it('scans a shared block once before writing, including empty-valued targets', () => {
+    const { defs, plan, writer } = fixture();
+    const target = plan.definitions[1]!.target;
+    defs.setProperty(target, 'placeholder');
+    const read = defs.getPropertyValue.bind(defs);
+    vi.spyOn(defs, 'getPropertyValue').mockImplementation(name => name === target ? '' : read(name));
+    const item = vi.spyOn(defs, 'item');
+    const set = vi.spyOn(defs, 'setProperty');
+    expect(writer.apply(plan)).toEqual({ status: 'stale', writes: 0, rollback: null });
+    expect(item).toHaveBeenCalledTimes(defs.length);
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('detects a same-length target substitution between definition writes', () => {
+    const { defs, plan, writer } = fixture();
+    const target = plan.definitions[1]!.target;
+    defs.setProperty('--other', 'red');
+    const write = defs.setProperty.bind(defs);
+    vi.spyOn(defs, 'setProperty').mockImplementationOnce((...args) => {
+      write(...args);
+      defs.removeProperty('--other');
+      write(target, 'pink');
+    });
+    expect(writer.apply(plan)).toEqual({ status: 'stale', writes: 1, rollback: clean(1) });
+    expect(defs.getPropertyValue(target)).toBe('pink');
+    expect(defs.getPropertyValue(plan.definitions[0]!.target)).toBe('');
+  });
+
+  it('does not carry a preflight index into another activation', () => {
+    const { defs, plan, writer } = fixture();
+    expect(writer.apply(plan).status).toBe('applied');
+    expect(writer.restore()).toEqual(clean(4));
+    defs.setProperty(plan.definitions[1]!.target, 'purple');
+    expect(writer.apply(plan)).toEqual({ status: 'stale', writes: 0, rollback: null });
+  });
+
   it('rechecks consumers after preflight and preserves a late edit', () => {
     const { defs, text, card, plan, writer, before } = fixture();
     const write = text.setProperty.bind(text);
