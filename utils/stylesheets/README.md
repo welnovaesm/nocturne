@@ -40,6 +40,22 @@ The result contains `definitions` (new role-prefixed custom properties), `consum
 - A missing, excluded, cyclic or unsupported dependency rejects the affected consumer and its uncommitted variants. This includes literal fallbacks, compound color functions and arbitrary shorthand components. Traversal is bounded to 32 active names and 16 references per expression. A detected `--nocturne-` namespace collision vetoes the scope. These guards do not discover names outside supplied CSSOM values.
 - No literal consumer replacement is inferred from a snapshot. No variables are written. These plans are **not** inputs to `createDeclarationWriter()`: generated-property ownership, stale checks, rollback and live updates require separate handling. Drop plans when their scope changes; they retain declaration blocks.
 
+## Guarded variable writer
+
+```ts
+const writer = createVariableWriter();
+const plan = planVariables(styles, theme, excludedNames);
+const activation = writer.apply(plan);
+// Keep this writer until cleanup, including after incomplete rollback.
+const cleanup = writer.restore();
+```
+
+Use one writer per fresh scope and only an intact plan built from live `CSSStyleDeclaration` blocks. Read-only test sources work for planning, not writing. `apply` checks every planned source value, priority, generated target absence and border ordering before mutation, then rechecks each change. It creates definitions before redirecting consumers and records actual CSSOM values. It cannot detect new overrides or namespace references elsewhere; the caller must invalidate stale scopes.
+
+`apply` returns `{ status, writes, rollback }`. `applied` means the batch succeeded, `empty` means nothing to do, `busy` means an activation or cleanup is outstanding, and `blocked` indicates a namespace collision or a prior ownership conflict. `stale` means the plan no longer applies. A rejected write or DOM exception reports `failed`. `writes` counts verified writes before any rollback. Inspect non-null `rollback` just like `restore()`; never assume a failed activation left the page untouched.
+
+`restore()` unwinds consumers before removing generated properties and returns `{ restored, conflicts, pending }`. A failed cleanup stops at that entry: retain the writer and retry while `pending` is nonzero. Page-edited or detached entries are released as conflicts, not overwritten. Any conflict blocks subsequent activation on this writer. In particular, a partial shorthand edit may leave a hidden reference even when the visible color reverts. Do not bypass the block by recreating a writer on the same affected scope; wait for a rebuild or reload. The log holds declaration references until released. These synchronous writes are observable by the page and are not an atomic browser transaction.
+
 ## Static declaration plans
 
 `planDeclarations(rule.style, theme)` returns changed longhands in CSSOM enumeration order. It reads values only for known roles and priority only for changes. Each entry retains the CSSOM value, priority (`''` or `'important'`), role, parsed original and full-precision transformed RGBA. The caller supplies the theme and retains the rule, selector and surrounding conditions. The planner neither writes styles nor resolves the cascade.

@@ -5,22 +5,28 @@ import { classifyProperty, hasMixedBorders } from './classify';
 import type { DeclarationSource } from './plan';
 import { classifyVariable } from './variables';
 
-interface Source {
-  readonly style: DeclarationSource;
+interface Source<S extends DeclarationSource> {
+  readonly style: S;
   readonly property: string;
   readonly value: string;
   readonly priority: string;
 }
 
-export interface VariableChange extends Source {
+export interface VariableChange<S extends DeclarationSource = DeclarationSource> extends Source<S> {
   readonly role: ColorRole;
   /** New custom property for a definition, original property for a consumer. */
   readonly target: string;
   readonly replacement: string;
 }
 
-interface Consumer {
-  source: Source;
+export interface VariablePlan<S extends DeclarationSource = DeclarationSource> {
+  readonly definitions: readonly VariableChange<S>[];
+  readonly consumers: readonly VariableChange<S>[];
+  readonly collision: boolean;
+}
+
+interface Consumer<S extends DeclarationSource> {
+  source: Source<S>;
   role: ColorRole;
   names: readonly string[];
   prefix: string;
@@ -59,9 +65,9 @@ function transformDefinition(value: string, role: ColorRole, theme: ColorTheme) 
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
-function collect(styles: Iterable<DeclarationSource>) {
-  const definitions = new Map<string, Source[]>();
-  const consumers: Consumer[] = [];
+function collect<S extends DeclarationSource>(styles: Iterable<S>) {
+  const definitions = new Map<string, Source<S>[]>();
+  const consumers: Consumer<S>[] = [];
   for (const style of new Set(styles)) {
     let mixed: boolean | undefined;
     function inspect(property: string, role: ColorRole | null) {
@@ -100,13 +106,13 @@ function collect(styles: Iterable<DeclarationSource>) {
 }
 
 /** One readable cascade scope. No writes, computed styles or guessed cascade winners. */
-export function planVariables(
-  styles: Iterable<DeclarationSource>,
+export function planVariables<S extends DeclarationSource>(
+  styles: Iterable<S>,
   theme: ColorTheme,
   excludedNames: ReadonlySet<string>,
-) {
-  const definitions: VariableChange[] = [];
-  const consumers: VariableChange[] = [];
+): VariablePlan<S> {
+  const definitions: VariableChange<S>[] = [];
+  const consumers: VariableChange<S>[] = [];
   const graph = collect(styles);
   if (!graph || [...excludedNames].some(name => name.startsWith(NAMESPACE))) {
     return { definitions, consumers, collision: true };
@@ -118,7 +124,7 @@ export function planVariables(
     // Stage the entire reachable graph: one unsafe override vetoes this consumer
     // without leaving orphan variants or masking the override with an ancestor.
     const pending = new Map<string, boolean>();
-    const changes: VariableChange[] = [];
+    const changes: VariableChange<S>[] = [];
     const visiting = new Set<string>();
 
     // null = unsafe, false = valid but unchanged, true = at least one change.
