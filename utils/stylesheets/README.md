@@ -20,6 +20,16 @@ Each `CSSStyleRule` contributes its enumerated property names to `rules.declarat
 
 A role is only a candidate. Before any future override, check the actual longhand value. An empty string can indicate a pending substitution from a shorthand such as `background: var(--surface)`. Do not interpret that as transparent. Preserve unresolved values, `currentColor`, CSS-wide keywords and unsupported syntax. A parsed zero-alpha color can also be a shorthand reset rather than a visible surface. Leave outlines, SVG, decorations, shadows and controls to context-specific policies.
 
+## Variable references (read-only)
+
+`classifyVariable(property, value)` inspects one canonical CSSOM property and its serialized value. It uses `css-tree/tokenizer` for token boundaries, not a full declaration parser. `null` means no usable evidence, including empty longhands, escaped spellings and unrecognized or malformed references. It is not a CSS validity check. An explicit shorthand value must be supplied separately; the classifier cannot recover a hidden shorthand from an empty longhand.
+
+- `kind: 'longhand'` gives the **property's** `role` from `classifyProperty`. Only `form: 'single'` identifies a direct whole-value reference without a fallback. This is still not proof that substitution yields a valid color.
+- `kind: 'shorthand'` identifies a `background` or `border` family, not the role of each argument. In `border: var(--width) solid red` the reference is not a color.
+- `kind: 'dependency'` describes a custom property referring to another name. `kind: 'unsupported'` records a use outside supported families, such as a shadow. Neither supplies a color role.
+
+`form: 'fallback'` means the entire value is one `var()` with a comma, including an empty fallback. `form: 'compound'` covers everything else with references, including channels, gradients and lists. `names` preserves case, order, repeats and references in fallback branches. It does not say which branch won. The caller retains the original expression and scope. Classification does not inspect elements, resolve variables, change a plan or authorize a rewrite.
+
 ## Static declaration plans
 
 `planDeclarations(rule.style, theme)` returns changed longhands in CSSOM enumeration order. It reads values only for known roles and priority only for changes. Each entry retains the CSSOM value, priority (`''` or `'important'`), role, parsed original and full-precision transformed RGBA. The caller supplies the theme and retains the rule, selector and surrounding conditions. The planner neither writes styles nor resolves the cascade.
