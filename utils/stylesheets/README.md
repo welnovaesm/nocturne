@@ -30,6 +30,30 @@ A role is only a candidate. Before any future override, check the actual longhan
 
 `form: 'fallback'` means the entire value is one `var()` with a comma, including an empty fallback. `form: 'compound'` covers everything else with references, including channels, gradients and lists. `names` preserves case, order, repeats and references in fallback branches. It does not say which branch won. The caller retains the original expression and scope. Classification does not inspect elements, resolve variables, change a plan or authorize a rewrite.
 
+## Opt-in document lifecycle
+
+`observeThemeScope(document, theme, excludedNames, report)` in `lifecycle.ts` owns one dynamic theme for the ordinary document scope. It is **not** enabled by the content script. Use one controller per clean document, without an overlapping static theme, other writers or site-specific policies. Pass known unmodeled custom property names; the controller includes readable `@property` registrations. The theme is snapshotted at startup; supplied exclusions are read at each pass. Changing the set alone does not schedule an update.
+
+```ts
+const stop = observeThemeScope(document, theme, excludedNames, status => {
+  // Observe results, not a request to start a second controller.
+});
+const result = stop(); // disconnect before retiring ownership
+```
+
+The inventory batches ordinary owner changes and resource events. Each callback synchronously retires the previous variable and literal logs, traverses current readable sheets and imports, and plans from originals. The actual `sheet.disabled` flag controls participation. No asynchronous plan is kept across load events. The controller does not deduce independence from unchanged rule counts or an apparently literal-only insertion.
+
+- `active`: the pass completed, possibly with no eligible writes. This is not certification of full page coverage.
+- `waiting` / `incomplete`: pending resources / failed or inaccessible coverage or known document adoption. Do not install a partial theme; await a subsequent inventory report.
+- `collision`: the reserved namespace is occupied. Neither plan is applied.
+- `failed`: a rejected or stale activation was unwound. No automatic retry loop.
+- `cleanup-pending`: retain the controller; no new activation until cleanup succeeds. The next inventory callback or a call to `stop()` retries cleanup.
+- `conflict`: a page edit or ambiguous ownership blocked reuse. Observation ends after outstanding cleanup. Do not restart on the same contaminated scope.
+
+`stop()` returns `stopped`, `cleanup-pending` or `conflict`. Call it again if cleanup is pending. A conflict remains sticky across retries. Stopping before the first frame cancels activation. Writes are synchronous, not atomic; a clean rebuild may expose the original page while a resource is pending.
+
+No direct CSSOM mutation detection, inline discovery, constructed sheet observation, Shadow DOM traversal, dependency index or polling. A silent edit can remain stale until a relevant observed event. This baseline is for isolated lifecycle validation, not automatic activation on arbitrary sites.
+
 ## Shared scope planning
 
 When both plans are needed, call `planScope(styles, theme, excludedNames)` from `variable-plan.ts` once per readable scope. It returns `{ literals, variables }`. `literals` is an insertion-ordered `Map` from each changed declaration block to its `DeclarationChange[]`. `variables` has the same contract as `planVariables`. The scan deduplicates blocks by identity, shares enumerated longhand values, and uses one bounded literal batch cache. A namespace collision cancels variable changes, not literal discovery. Both outputs retain source blocks; discard them when the scope changes. Use the standalone APIs when only one plan is needed.
