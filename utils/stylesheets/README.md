@@ -30,6 +30,12 @@ A role is only a candidate. Before any future override, check the actual longhan
 
 `form: 'fallback'` means the entire value is one `var()` with a comma, including an empty fallback. `form: 'compound'` covers everything else with references, including channels, gradients and lists. `names` preserves case, order, repeats and references in fallback branches. It does not say which branch won. The caller retains the original expression and scope. Classification does not inspect elements, resolve variables, change a plan or authorize a rewrite.
 
+## Shared scope planning
+
+When both plans are needed, call `planScope(styles, theme, excludedNames)` from `variable-plan.ts` once per readable scope. It returns `{ literals, variables }`. `literals` is an insertion-ordered `Map` from each changed declaration block to its `DeclarationChange[]`. `variables` has the same contract as `planVariables`. The scan deduplicates blocks by identity, shares enumerated longhand values, and uses one bounded literal batch cache. A namespace collision cancels variable changes, not literal discovery. Both outputs retain source blocks; discard them when the scope changes. Use the standalone APIs when only one plan is needed.
+
+For CSSOM blocks, the collector probes shorthand getters only when it sees the corresponding property family, including empty pending longhands. It checks for `cssText` availability without reading it. Minimal read-only adapters without that member still get all three shorthand probes. Every enumerated value is checked for reserved names until a collision is found, even on unsupported properties. Definition priorities are read during dependency resolution rather than for every unused token. Mixed-border safety checks can still rescan property names.
+
 ## Read-only variable plans
 
 `planVariables(styles, theme, excludedNames)` takes all known declaration blocks in **one** readable cascade scope, not a separate batch for each sheet. Pass registered custom property names and names with known unmodeled definitions (e.g. inline overrides) in `excludedNames`. The caller owns discovery, coverage checks and invalidation. An empty set is not proof that a document has no registrations, scripts or hidden overrides.

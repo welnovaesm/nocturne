@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { COOL_REFERENCE_THEME, GRAPHITE_THEME, transformColor } from '../color';
-import type { DeclarationSource } from './plan';
-import { planVariables } from './variable-plan';
+import { createBatchPlanner, type DeclarationSource } from './plan';
+import { planScope, planVariables } from './variable-plan';
 
 // CSSOM can expose shorthand getters without enumerating the shorthand name.
 function block(values: Record<string, string>, important = ''): DeclarationSource {
@@ -16,6 +16,56 @@ function block(values: Record<string, string>, important = ''): DeclarationSourc
 
 const plan = (...styles: DeclarationSource[]) => planVariables(styles, GRAPHITE_THEME, new Set());
 const empty = { definitions: [], consumers: [], collision: false };
+
+describe('planScope', () => {
+  it('matches both standalone planners in CSSOM order across a single-use scope', () => {
+    const a = block({ color: 'black', '--paper': 'white', '--line': '#ccc' }, 'color');
+    const b = block({ background: 'var(--paper)', 'border-color': 'var(--line)' });
+    const c = block({ '--paper': '#eee', 'background-color': '#fff' }, '--paper');
+    for (const theme of [GRAPHITE_THEME, COOL_REFERENCE_THEME]) {
+      const styles = [a, b, c, a];
+      const excluded = new Set(['--line']);
+      const scope = planScope(styles.values(), theme, excluded);
+      const literal = createBatchPlanner(theme);
+      expect([...scope.literals]).toEqual([[a, literal(a)], [c, literal(c)]]);
+      expect(scope.variables).toEqual(planVariables(styles, theme, excluded));
+      expect(scope.variables.definitions[1]!.priority).toBe('important');
+    }
+  });
+
+  it('reads a longhand once and skips irrelevant shorthands and unused definition priorities', () => {
+    const source = block({ '--unused': 'white', color: 'black', fill: 'red' });
+    const style = {
+      ...source,
+      get cssText(): string { throw new Error('unexpected serialization'); },
+      item: vi.fn(source.item),
+      getPropertyValue: vi.fn(source.getPropertyValue),
+      getPropertyPriority: vi.fn(source.getPropertyPriority),
+    };
+    const result = planScope([style], GRAPHITE_THEME, new Set());
+    expect(result.literals.get(style)).toHaveLength(1);
+    expect(style.item).toHaveBeenCalledTimes(3);
+    expect(style.getPropertyValue.mock.calls).toEqual([['--unused'], ['color'], ['fill']]);
+    expect(style.getPropertyPriority.mock.calls).toEqual([['color']]);
+  });
+
+  it('checks complete shorthand getters even with empty CSSOM longhands', () => {
+    const style = { ...block({ '--paper': 'white', '--line': '#ccc', 'background-color': '',
+      'border-top-color': '', background: 'var(--paper)', border: '1px solid var(--line)' }), cssText: '' };
+    const result = planScope([style], GRAPHITE_THEME, new Set());
+    expect(result.variables.consumers.map(c => c.property)).toEqual(['background', 'border']);
+    expect(result.literals.size).toBe(0);
+  });
+
+  it.each(['fill', 'background', 'border-color', 'border'])('keeps all literals on a %s namespace collision', property => {
+    const a = block({ color: 'black', [property]: 'var(--nocturne-background--paper)', 'background-color': '#eee' });
+    const b = block({ '--paper': 'white', color: '#222' });
+    const result = planScope([a, b], GRAPHITE_THEME, new Set());
+    expect(result.variables).toEqual({ ...empty, collision: true });
+    const literal = createBatchPlanner(GRAPHITE_THEME);
+    expect([...result.literals]).toEqual([[a, literal(a)], [b, literal(b)]]);
+  });
+});
 
 describe('planVariables', () => {
   it('keeps definitions in their original blocks and distinguishes roles and priorities', () => {

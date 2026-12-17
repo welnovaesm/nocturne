@@ -23,9 +23,13 @@ const roleIndex = { foreground: 0, background: 1, border: 2 };
 
 /** One short-lived planner per stylesheet pass. Drop it when the batch ends. */
 export function createBatchPlanner(theme: ColorTheme) {
-  const snapshot = createColorTheme(theme);
-  const cache = new Map<number, Rgba>();
-  return (style: DeclarationSource) => plan(style, snapshot, cache);
+  const literal = createBatchLiteralPlanner(theme);
+  return (style: DeclarationSource) => plan(style, literal);
+}
+
+/** For scope scans that already read a classified longhand's CSSOM value. */
+export function createBatchLiteralPlanner(theme: ColorTheme) {
+  return literalPlanner(createColorTheme(theme), new Map());
 }
 
 function cachedTransform(cache: Map<number, Rgba>, color: Rgba, role: ColorRole, theme: ColorTheme): Rgba {
@@ -45,10 +49,10 @@ function cachedTransform(cache: Map<number, Rgba>, color: Rgba, role: ColorRole,
 
 /** Plan one declaration block without changing it or assuming a backdrop. */
 export function planDeclarations(style: DeclarationSource, theme: ColorTheme): DeclarationChange[] {
-  return plan(style, theme);
+  return plan(style, literalPlanner(theme));
 }
 
-function plan(style: DeclarationSource, theme: ColorTheme, cache?: Map<number, Rgba>): DeclarationChange[] {
+function plan(style: DeclarationSource, literal: ReturnType<typeof literalPlanner>): DeclarationChange[] {
   const changes: DeclarationChange[] = [];
   const count = style.length;
   for (let i = 0; i < count; i++) {
@@ -56,27 +60,33 @@ function plan(style: DeclarationSource, theme: ColorTheme, cache?: Map<number, R
     const role = classifyProperty(property);
     if (!role) continue;
 
-    const value = style.getPropertyValue(property);
+    const change = literal(style, property, role, style.getPropertyValue(property));
+    if (change) changes.push(change);
+  }
+  return changes;
+}
+
+function literalPlanner(theme: ColorTheme, cache?: Map<number, Rgba>) {
+  return (style: DeclarationSource, property: string, role: ColorRole, value: string): DeclarationChange | null => {
     // A shorthand awaiting variable substitution can expose an empty longhand.
-    if (!value) continue;
+    if (!value) return null;
     const parsed = parseColor(value);
-    if (!parsed.ok || parsed.color.a === 0) continue;
+    if (!parsed.ok || parsed.color.a === 0) return null;
 
     const original = parsed.color;
     const transformed = cache
       ? cachedTransform(cache, original, role, theme)
       : transformColor(original, role, theme);
     if (original.r === transformed.r && original.g === transformed.g && original.b === transformed.b) {
-      continue;
+      return null;
     }
-    changes.push({
+    return {
       property,
       role,
       value,
       priority: style.getPropertyPriority(property),
       original,
       transformed,
-    });
-  }
-  return changes;
+    };
+  };
 }
