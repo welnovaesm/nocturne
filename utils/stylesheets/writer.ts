@@ -1,4 +1,4 @@
-import { classifyProperty } from './classify';
+import { classifyProperty, hasMixedBorders } from './classify';
 import type { DeclarationChange } from './plan';
 
 interface AppliedValue {
@@ -6,22 +6,6 @@ interface AppliedValue {
   priority: string;
   written: string;
   writtenPriority: string;
-}
-
-// Firefox can move a physical border after a logical one on setProperty(),
-// changing the winner even if we subsequently restore the original value.
-function hasMixedBorders(style: CSSStyleDeclaration): boolean {
-  let physical = false;
-  let logical = false;
-  const count = style.length;
-  for (let i = 0; i < count; i++) {
-    const name = style.item(i);
-    if (classifyProperty(name) !== 'border') continue;
-    if (name.startsWith('border-block-') || name.startsWith('border-inline-')) logical = true;
-    else physical = true;
-    if (physical && logical) return true;
-  }
-  return false;
 }
 
 // A deleted Firefox rule can still be readable, but writing it throws

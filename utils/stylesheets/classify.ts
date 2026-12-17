@@ -1,5 +1,21 @@
 import type { ColorRole } from '../color/engine.types';
 
+// Firefox can reorder physical and logical border declarations on setProperty(),
+// changing the winner even after restoring the original value.
+export function hasMixedBorders(style: Pick<CSSStyleDeclaration, 'length' | 'item'>): boolean {
+  let physical = false;
+  let logical = false;
+  const count = style.length;
+  for (let i = 0; i < count; i++) {
+    const name = style.item(i);
+    if (classifyProperty(name) !== 'border') continue;
+    if (name.startsWith('border-block-') || name.startsWith('border-inline-')) logical = true;
+    else physical = true;
+    if (physical && logical) return true;
+  }
+  return false;
+}
+
 /**
  * Classify a canonical CSSOM property name, not its value. Even a known role
  * may contain var(), currentColor or a CSS-wide keyword rather than a literal.

@@ -30,6 +30,16 @@ A role is only a candidate. Before any future override, check the actual longhan
 
 `form: 'fallback'` means the entire value is one `var()` with a comma, including an empty fallback. `form: 'compound'` covers everything else with references, including channels, gradients and lists. `names` preserves case, order, repeats and references in fallback branches. It does not say which branch won. The caller retains the original expression and scope. Classification does not inspect elements, resolve variables, change a plan or authorize a rewrite.
 
+## Read-only variable plans
+
+`planVariables(styles, theme, excludedNames)` takes all known declaration blocks in **one** readable cascade scope, not a separate batch for each sheet. Pass registered custom property names and names with known unmodeled definitions (e.g. inline overrides) in `excludedNames`. The caller owns discovery, coverage checks and invalidation. An empty set is not proof that a document has no registrations, scripts or hidden overrides.
+
+The result contains `definitions` (new role-prefixed custom properties), `consumers` (redirects at the original property) and `collision`. Each entry retains its source block identity, property, CSSOM value and priority, plus the role, target name and proposed replacement. Emit one variant per demanded role at **every** known definition site, including unchanged overrides when another site changes. Keep aliases at their defining sites. A redirect such as `var(--nocturne-background--paper,var(--paper))` preserves the original reference if the derived name is unavailable; it cannot repair a stale inherited variant.
+
+- Supports whole `var()` references and narrow nested name-only fallback chains on classified longhands, complete `background` and `border-color` shorthands, and `Npx solid var(...)` borders. The latter require a complete CSSOM shorthand getter. Mixed logical/physical border blocks are skipped for border planning.
+- A missing, excluded, cyclic or unsupported dependency rejects the affected consumer and its uncommitted variants. This includes literal fallbacks, compound color functions and arbitrary shorthand components. Traversal is bounded to 32 active names and 16 references per expression. A detected `--nocturne-` namespace collision vetoes the scope. These guards do not discover names outside supplied CSSOM values.
+- No literal consumer replacement is inferred from a snapshot. No variables are written. These plans are **not** inputs to `createDeclarationWriter()`: generated-property ownership, stale checks, rollback and live updates require separate handling. Drop plans when their scope changes; they retain declaration blocks.
+
 ## Static declaration plans
 
 `planDeclarations(rule.style, theme)` returns changed longhands in CSSOM enumeration order. It reads values only for known roles and priority only for changes. Each entry retains the CSSOM value, priority (`''` or `'important'`), role, parsed original and full-precision transformed RGBA. The caller supplies the theme and retains the rule, selector and surrounding conditions. The planner neither writes styles nor resolves the cascade.

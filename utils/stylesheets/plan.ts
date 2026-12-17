@@ -4,7 +4,7 @@ import { createColorTheme } from '../color/theme';
 import { transformColor } from '../color/transform';
 import { classifyProperty } from './classify';
 
-type DeclarationSource = Pick<CSSStyleDeclaration,
+export type DeclarationSource = Pick<CSSStyleDeclaration,
   'length' | 'item' | 'getPropertyValue' | 'getPropertyPriority'
 >;
 
